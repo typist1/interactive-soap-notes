@@ -1,4 +1,5 @@
 import CAPNoteModel from '../../models/CAPNoteModel';
+import SigWeeklyOverrideModel from '../../models/SigWeeklyOverrideModel';
 import { createCAPNote } from '../../controllers/capNotes/createSoapNote';
 import dbConnect from '../dbConnect';
 
@@ -204,13 +205,24 @@ export const ensureWeeklyCAPNotesExist = async () => {
       continue;
     }
 
-    const noteDate = getVenueDateInWeek(targetWeekStart, venue.day_of_week);
+    let noteDate = getVenueDateInWeek(targetWeekStart, venue.day_of_week);
     if (
       !noteDate ||
       noteDate < quarterBounds.quarterStart ||
       noteDate > quarterBounds.quarterEnd
     ) {
       continue;
+    }
+
+    // Check if there's a weekly override for this venue
+    if (venue._id) {
+      const override = await SigWeeklyOverrideModel.findOne({
+        sigMeetingId: venue._id.toString(),
+        weekStart: targetWeekStart
+      });
+      if (override) {
+        noteDate = override.newDate;
+      }
     }
 
     for (const projectRef of venue.projects) {

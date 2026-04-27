@@ -3,8 +3,11 @@ import { fetchAllCAPNotes } from '../controllers/capNotes/fetchCAPNotes';
 import Head from 'next/head';
 import { longDate, shortDate, shortDateFromISO } from '../lib/helperFns';
 import { useEffect, useState } from 'react';
+import SigScheduleModal from '../components/SigScheduleModal';
 
-export default function Home({ sigs }): JSX.Element {
+export default function Home({ sigs, sigMeetings, weekStart, overrides }): JSX.Element {
+  const [showSigSchedule, setShowSigSchedule] = useState(false);
+
   // store state for each SIG on whether to show latest or all CAP notes
   const [showAllNotes, setShowAllNotes] = useState(false);
 
@@ -57,13 +60,32 @@ export default function Home({ sigs }): JSX.Element {
           </h1>
         </div>
 
-        {/* button to toggle all notes or just last note */}
-        <button
-          className="mb-4 h-10 rounded-full bg-blue-500 px-4 py-1 text-xs font-bold text-white hover:bg-blue-700"
-          onClick={() => setShowAllNotes(!showAllNotes)}
-        >
-          {showAllNotes ? 'Show Most Recent Notes' : 'Show All Notes'}
-        </button>
+        {/* SIG Schedule modal */}
+        <SigScheduleModal
+          isOpen={showSigSchedule}
+          onClose={() => setShowSigSchedule(false)}
+          sigMeetings={sigMeetings}
+          weekStart={weekStart}
+          overrides={overrides}
+        />
+
+        <div className="mb-4 flex flex-wrap gap-2">
+          {/* button to toggle all notes or just last note */}
+          <button
+            className="h-10 rounded-full bg-blue-500 px-4 py-1 text-xs font-bold text-white hover:bg-blue-700"
+            onClick={() => setShowAllNotes(!showAllNotes)}
+          >
+            {showAllNotes ? 'Show Most Recent Notes' : 'Show All Notes'}
+          </button>
+
+          {/* SIG Schedule button */}
+          <button
+            className="h-10 rounded-full bg-purple-500 px-4 py-1 text-xs font-bold text-white hover:bg-purple-700"
+            onClick={() => setShowSigSchedule(true)}
+          >
+            SIG Schedule
+          </button>
+        </div>
 
         {/* new button/form for creating a CAP note (SIG meeting) */}
         <div className="mb-4">
@@ -202,12 +224,67 @@ export default function Home({ sigs }): JSX.Element {
   );
 }
 
+const computeCurrentWeekStart = (): Date => {
+  const now = new Date();
+  const chicagoStr = now.toLocaleDateString('en-US', {
+    timeZone: 'America/Chicago',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+  const [month, day, year] = chicagoStr.split('/').map(Number);
+  const todayUtc = new Date(Date.UTC(year, month - 1, day));
+  const utcDay = todayUtc.getUTCDay();
+  const daysFromMonday = utcDay === 0 ? 6 : utcDay - 1;
+  todayUtc.setUTCDate(todayUtc.getUTCDate() - daysFromMonday);
+  return todayUtc;
+};
+
 // use serverside rendering to generate this page
 export const getServerSideProps = async () => {
   const { ensureWeeklyCAPNotesExist } = await import(
     '../lib/server/sigAutopopulate'
   );
   await ensureWeeklyCAPNotesExist();
+
+  // fetch SIG meeting schedule from studio-api
+  let sigMeetings = [];
+  try {
+    if (process.env.STUDIO_API) {
+      const res = await fetch(`${process.env.STUDIO_API}/venues/sig`);
+      if (res.ok) {
+        const data = await res.json();
+        sigMeetings = Array.isArray(data)
+          ? data.map((m: any) => ({
+              _id: m._id?.toString() ?? '',
+              name: m.name ?? '',
+              day_of_week: m.day_of_week ?? '',
+              start_time: m.start_time ?? '',
+              end_time: m.end_time ?? ''
+            }))
+          : [];
+      }
+    }
+  } catch (_) {}
+
+  // fetch this week's overrides
+  const weekStart = computeCurrentWeekStart();
+  let overrides = [];
+  try {
+    const dbConnect = (await import('../lib/dbConnect')).default;
+    const SigWeeklyOverrideModel = (await import('../models/SigWeeklyOverrideModel')).default;
+    await dbConnect();
+    const rawOverrides = await SigWeeklyOverrideModel.find({ weekStart }).sort({ sigName: 1 });
+    overrides = rawOverrides.map((ov: any) => ({
+      _id: ov._id.toString(),
+      sigMeetingId: ov.sigMeetingId,
+      sigName: ov.sigName,
+      weekStart: ov.weekStart.toISOString(),
+      newDate: ov.newDate.toISOString(),
+      newStartTime: ov.newStartTime,
+      newEndTime: ov.newEndTime
+    }));
+  } catch (_) {}
 
   // fetch all CAP notes
   const capNotes = await fetchAllCAPNotes();
@@ -257,6 +334,6 @@ export const getServerSideProps = async () => {
   }, []);
 
   return {
-    props: { sigs }
+    props: { sigs, sigMeetings, weekStart: weekStart.toISOString(), overrides }
   };
 };
