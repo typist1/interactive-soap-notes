@@ -58,6 +58,7 @@ export default function CAPNote({
   const [isUploadingRecording, setIsUploadingRecording] = useState(false);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
   const [expectedSpeakers, setExpectedSpeakers] = useState(2);
+  const [isRecordingPanelOpen, setIsRecordingPanelOpen] = useState(false);
 
   // hold data state for issues and practices
   // see here for updating arrays in state variables: https://react.dev/learn/updating-arrays-in-state#updating-objects-inside-arrays
@@ -484,11 +485,9 @@ export default function CAPNote({
           {/* Back button */}
           <div className="mr-1">
             <Link href="/">
-              <Tooltip content="Back to all notes" placement="bottom">
-                <h3 className="text-base font-bold text-blue-400 visited:text-purple-600 hover:text-blue-500">
-                  &#8592;
-                </h3>
-              </Tooltip>
+              <h3 className="text-base font-bold text-blue-400 visited:text-purple-600 hover:text-blue-500">
+                &#8592;
+              </h3>
             </Link>
           </div>
 
@@ -543,108 +542,147 @@ export default function CAPNote({
           <div></div>
         </div>
 
-        <div className="mb-4 mt-3 rounded border border-slate-300 bg-slate-50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold">Meeting Recording</h2>
-              <p className="text-sm text-slate-600">
-                Record the project team meeting, then process a speaker-labeled
-                transcript for coach review and future LLM use.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <label className="flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700">
-                <span>Expected Speakers</span>
-                <select
-                  value={expectedSpeakers}
-                  onChange={(e) => setExpectedSpeakers(Number(e.target.value))}
-                  className="bg-transparent outline-none"
-                  disabled={isRecording || isUploadingRecording}
-                >
-                  {[2, 3, 4, 5, 6].map((count) => (
-                    <option key={count} value={count}>
-                      {count}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {!isRecording ? (
-                <button
-                  className="rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                  onClick={startRecording}
-                  disabled={isUploadingRecording}
-                >
-                  Start Recording
-                </button>
-              ) : (
-                <button
-                  className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
-                  onClick={stopRecording}
-                >
-                  Stop & Process
-                </button>
+        <div className="mb-2 mt-2 rounded border border-slate-300 bg-slate-50">
+          {/* Collapsed header — always visible */}
+          <button
+            className="flex w-full items-center justify-between px-3 py-2 text-left"
+            onClick={() => setIsRecordingPanelOpen((prev) => !prev)}
+          >
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold">Meeting Recording</h2>
+              {isRecording && (
+                <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                  Recording
+                </span>
               )}
-              <button
-                className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-                onClick={refreshTranscript}
-              >
-                Refresh Transcript
-              </button>
+              {isUploadingRecording && (
+                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700">
+                  Uploading…
+                </span>
+              )}
+              {!isUploadingRecording && meetingTranscript?.status === 'processing' && (
+                <span className="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-semibold text-yellow-700">
+                  Processing
+                </span>
+              )}
+              {meetingTranscript?.status === 'completed' && (
+                <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">
+                  Transcript ready
+                </span>
+              )}
+              {transcriptError && (
+                <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                  Error
+                </span>
+              )}
             </div>
-          </div>
+            <span className="text-xs text-slate-500">
+              {isRecordingPanelOpen ? '▲ Hide' : '▼ Show'}
+            </span>
+          </button>
 
-          <div className="mt-3 text-sm text-slate-700">
-            {isRecording && <p>Recording in progress. Click stop when the meeting ends.</p>}
-            {isUploadingRecording && (
-              <p>Uploading audio and starting transcription...</p>
-            )}
-            {!isUploadingRecording && meetingTranscript?.status === 'processing' && (
-              <p>
-                Transcript is processing with {meetingTranscript.provider}. This
-                panel refreshes automatically every few seconds.
-              </p>
-            )}
-            {meetingTranscript?.status === 'completed' && (
-              <p>
-                Transcript ready
-                {meetingTranscript.completedAt
-                  ? ` • Completed ${meetingTranscript.completedAt}`
-                  : ''}
-              </p>
-            )}
-            {transcriptError && (
-              <p className="font-semibold text-red-600">{transcriptError}</p>
-            )}
-          </div>
-
-          {meetingTranscript?.formattedText && (
-            <div className="mt-4 rounded border border-slate-200 bg-white p-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold">Transcript</h3>
-                <div className="text-xs text-slate-500">
-                  {meetingTranscript.utterances?.length ?? 0} speaker turns
+          {/* Expanded panel */}
+          {isRecordingPanelOpen && (
+            <div className="border-t border-slate-300 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-slate-600">
+                  Record the project team meeting, then process a speaker-labeled
+                  transcript for coach review and future LLM use.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <label className="flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700">
+                    <span>Expected Speakers</span>
+                    <select
+                      value={expectedSpeakers}
+                      onChange={(e) => setExpectedSpeakers(Number(e.target.value))}
+                      className="bg-transparent outline-none"
+                      disabled={isRecording || isUploadingRecording}
+                    >
+                      {[2, 3, 4, 5, 6].map((count) => (
+                        <option key={count} value={count}>
+                          {count}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {!isRecording ? (
+                    <button
+                      className="rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                      onClick={startRecording}
+                      disabled={isUploadingRecording}
+                    >
+                      Start Recording
+                    </button>
+                  ) : (
+                    <button
+                      className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+                      onClick={stopRecording}
+                    >
+                      Stop & Process
+                    </button>
+                  )}
+                  <button
+                    className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                    onClick={refreshTranscript}
+                  >
+                    Refresh Transcript
+                  </button>
                 </div>
               </div>
-              <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">
-                {meetingTranscript.formattedText}
-              </pre>
+
+              <div className="mt-3 text-sm text-slate-700">
+                {isRecording && <p>Recording in progress. Click stop when the meeting ends.</p>}
+                {isUploadingRecording && (
+                  <p>Uploading audio and starting transcription...</p>
+                )}
+                {!isUploadingRecording && meetingTranscript?.status === 'processing' && (
+                  <p>
+                    Transcript is processing with {meetingTranscript.provider}. This
+                    panel refreshes automatically every few seconds.
+                  </p>
+                )}
+                {meetingTranscript?.status === 'completed' && (
+                  <p>
+                    Transcript ready
+                    {meetingTranscript.completedAt
+                      ? ` • Completed ${meetingTranscript.completedAt}`
+                      : ''}
+                  </p>
+                )}
+                {transcriptError && (
+                  <p className="font-semibold text-red-600">{transcriptError}</p>
+                )}
+              </div>
+
+              {meetingTranscript?.formattedText && (
+                <div className="mt-3 rounded border border-slate-200 bg-white p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold">Transcript</h3>
+                    <div className="text-xs text-slate-500">
+                      {meetingTranscript.utterances?.length ?? 0} speaker turns
+                    </div>
+                  </div>
+                  <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">
+                    {meetingTranscript.formattedText}
+                  </pre>
+                </div>
+              )}
             </div>
           )}
         </div>
 
         <DndProvider backend={HTML5Backend}>
-          {/* Past issues and tracked practices fixed to top of page */}
-          {/* TODO: 05-06-24: maybe add a hide and show button so mentor can recover vertical space when done browsing past issues */}
-          <div className="fixed w-full">
+          {/* Past issues and tracked practices — sticky so they stay visible while scrolling */}
+          <div className="sticky top-0 z-10 bg-white">
             <div className="mr-6 flex flex-row">
               {/* All Issues */}
-              <div className="mb-5 h-[25vh] w-full">
+              <div className="w-full pb-2">
                 {/* Section title and description */}
                 <div className="flex flex-col">
                   <h1 className="border-b border-black text-base font-bold">
                     Items of Concern
                   </h1>
-                  <div className="h-[20vh] overflow-y-auto">
+                  <div className="max-h-[22vh] overflow-y-auto">
                     <p className="mb-2 text-xs italic">
                       Note any items of concern here (e.g., project issues,
                       practice gaps, developing competencies). Click on items
@@ -718,21 +756,18 @@ export default function CAPNote({
             </div>
           </div>
 
-          {/* Placeholder div to push down the non-fixed portion */}
-          <div className="h-[26vh]" />
-
           {/* Note Space */}
           <div>
             {/* if no issue is selected */}
             {selectedIssue === null && (
               <div>
-                <h1 className="sticky top-0 mb-1 border-b border-black bg-white text-base font-bold italic">
+                <h1 className="mb-1 border-b border-black bg-white text-base font-bold italic">
                   Select an issue from above to view or edit notes. Tracked gaps
                   in students self-regulation skills are shown below, for
                   reference.
                 </h1>
 
-                <div className="h-[66vh] w-full overflow-auto">
+                <div className="w-full pb-8">
                   {/* Practice Cards */}
                   <div className="mb-3">
                     {/* Active Practices */}
@@ -788,7 +823,7 @@ export default function CAPNote({
                 (issue) => issue.id === selectedIssue
               ) !== -1 && (
                 <>
-                  <h1 className="sticky top-0 mb-1 border-b border-black bg-white text-base font-bold">
+                  <h1 className="mb-1 border-b border-black bg-white text-base font-bold">
                     {currentIssuesData.findIndex(
                       (practice) => practice.id === selectedIssue
                     ) !== -1 &&
@@ -798,7 +833,7 @@ export default function CAPNote({
                         )
                       ].title}
                   </h1>
-                  <div className="h-[66vh] w-full overflow-auto">
+                  <div className="w-full pb-8">
                     <p className="text-xs italic">
                       Write notes about selected issue below. Context and
                       Assessment notes are private to you.{' '}
@@ -837,7 +872,7 @@ export default function CAPNote({
                 (issue) => issue.id === selectedIssue
               ) !== -1 && ( // Selected issue is a last week issue
                 <>
-                  <h1 className="sticky top-0 mb-1 border-b border-black bg-white text-base font-bold">
+                  <h1 className="mb-1 border-b border-black bg-white text-base font-bold">
                     {pastIssuesData.findIndex(
                       (issue) => issue.id === selectedIssue
                     ) !== -1 &&
@@ -848,7 +883,7 @@ export default function CAPNote({
                       ].title}
                   </h1>
 
-                  <div className="h-[66vh] w-full overflow-auto">
+                  <div className="w-full pb-8">
                     <LastWeekIssuePane
                       issueId={selectedIssue}
                       noteInfo={noteInfo}

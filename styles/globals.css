@@ -11,7 +11,7 @@ textarea {
 }
 
 body {
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 /* Customization to react-autocomplete-input */
